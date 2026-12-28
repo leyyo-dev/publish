@@ -1,0 +1,7 @@
+node_modules/
+runs/
+.claude/
+.TODO.md
+/_backup/
+.idea/
+*.iml

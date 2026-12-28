@@ -1,0 +1,38 @@
+{
+  "name": "@leyyo/publish",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The leyyo release: checks the repositories, runs every measurement of nest-vs-leyyo-mono, then publishes the packages to npm",
+  "keywords": [
+    "leyyo",
+    "release",
+    "npm",
+    "x-bare-app",
+    "javascript"
+  ],
+  "homepage": "https://github.com/leyyo-dev/publish#readme",
+  "bugs": {
+    "url": "https://github.com/leyyo-dev/publish/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leyyo-dev/publish.git"
+  },
+  "license": "ISC",
+  "author": {
+    "name": "Mustafa Yelmer"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "node commands/check.cjs",
+    "measure": "node commands/measure.cjs",
+    "release": "node commands/release.cjs",
+    "all": "node commands/all.cjs",
+    "x:banner": "node commands/readme-banner.cjs"
+  },
+  "devDependencies": {
+    "figlet": "^1.13.2"
+  }
+}
