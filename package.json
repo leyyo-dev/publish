@@ -1,8 +1,8 @@
 {
   "name": "@leyyo/publish",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
-  "description": "The leyyo release: checks the repositories, runs every measurement of nest-vs-leyyo-mono, then publishes the packages to npm",
+  "description": "The leyyo release: checks the repositories, runs every measurement of vs-nest-mono, then publishes the packages to npm",
   "keywords": [
     "leyyo",
     "release",

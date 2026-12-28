@@ -2,12 +2,12 @@
 
 /**
  * The measurements a release waits for (leyyo rule `npm.2`): every timing command of
- * nest-vs-leyyo-mono, as its README runs it, in this order. `minutes` is the duration the README
+ * vs-nest-mono, as its README runs it, in this order. `minutes` is the duration the README
  * states for the whole run; `quick` the arguments of its quick run, `null` when it has none.
- * Add a topic here when nest-vs-leyyo-mono gets a new timing command.
+ * Add a topic here when vs-nest-mono gets a new timing command.
  */
 
-/** The measurements, for the folder of nest-vs-leyyo-mono. */
+/** The measurements, for the folder of vs-nest-mono. */
 function measurements(nestVs) {
   const container = (memory) => ({
     name: `first-minute-1cpu-${memory}`,

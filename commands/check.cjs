@@ -4,7 +4,7 @@
 /**
  * Checks that the machine and the repositories are ready for a release; changes nothing.
  *
- *   node commands/check.cjs            every released repository and nest-vs-leyyo-mono
+ *   node commands/check.cjs            every released repository and vs-nest-mono
  *   node commands/check.cjs --no-fetch without `git fetch` (offline; ahead/behind as last fetched)
  *
  * A repository is ready when it has no changed or untracked file, its branch has an upstream, and

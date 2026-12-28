@@ -18,7 +18,7 @@ const ROOT = process.env.LEYYO_ROOT
   ? path.resolve(process.env.LEYYO_ROOT)
   : path.resolve(__dirname, '..', '..');
 const PROJECT = path.resolve(__dirname, '..');
-const NEST_VS = 'nest-vs-leyyo-mono';
+const NEST_VS = 'vs-nest-mono';
 const NPM = 'https://registry.npmjs.org';
 const COMPONENT_TYPES = ['x-be-component', 'x-nj-component', 'x-ng-component', 'x-js-component'];
 

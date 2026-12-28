@@ -2,8 +2,8 @@
 'use strict';
 
 /**
- * Runs the measurements of nest-vs-leyyo-mono one after another, each alone on a quiet machine
- * (the measuring protocol of nest-vs-leyyo-mono); publishes nothing.
+ * Runs the measurements of vs-nest-mono one after another, each alone on a quiet machine
+ * (the measuring protocol of vs-nest-mono); publishes nothing.
  *
  *   node commands/measure.cjs                     every measurement (about 11 hours)
  *   node commands/measure.cjs --list              the list and the minutes, nothing run
@@ -14,7 +14,7 @@
  * Before each measurement it waits until the 1-minute load average is below `--max-load`; the
  * quick runs do not wait (their numbers mean nothing).
  * A measurement that fails does not stop the others. Each writes its results into its topic of
- * nest-vs-leyyo-mono (`workspaces/<topic>/results/`), as when it runs alone; its output goes to
+ * vs-nest-mono (`workspaces/<topic>/results/`), as when it runs alone; its output goes to
  * `runs/<stamp>/<name>.log` here, and `runs/<stamp>/summary.json` tells, for each, the start and
  * end time, the load average before and after, the exit code, and the HEAD of every released
  * repository at the start (the release checks that nothing was committed since).
@@ -69,7 +69,7 @@ function runOne(m, args, cwd, logFile) {
   });
 }
 
-/** The untracked results files of nest-vs-leyyo-mono (`workspaces/<topic>/results/...`). */
+/** The untracked results files of vs-nest-mono (`workspaces/<topic>/results/...`). */
 function untrackedResults(nestVs) {
   return run('git', ['status', '--porcelain', '--untracked-files=all', 'workspaces'], nestVs)
     .out.split('\n')
@@ -81,7 +81,7 @@ function untrackedResults(nestVs) {
 /**
  * Removes the results files a quick run wrote, those untracked now that were not before it: their
  * numbers mean nothing (some quick runs write the name of a real run, `sse-<date>.json`), and a
- * changed nest-vs-leyyo-mono stops `check`.
+ * changed vs-nest-mono stops `check`.
  */
 function removeQuickResults(nestVs, before) {
   for (const file of untrackedResults(nestVs).filter((f) => !before.includes(f))) {

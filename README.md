@@ -23,7 +23,7 @@
 # @leyyo/publish
 
 The leyyo release, runnable by hand: it checks the repositories, runs every measurement of
-nest-vs-leyyo-mono, then publishes the packages to npm. Plain Node.js commands in `commands/`, no
+vs-nest-mono, then publishes the packages to npm. Plain Node.js commands in `commands/`, no
 runtime dependencies; Node.js 24 (`.nvmrc`).
 
 The repositories are the folders `*-mono` next to this one (`../`), or under `LEYYO_ROOT`.
@@ -32,7 +32,7 @@ The repositories are the folders `*-mono` next to this one (`../`), or under `LE
 
 - A major or minor version (`2.1.0`) goes to npm; a build number (`2.0.319`) only to Verdaccio,
   never to npm. `release` refuses to publish anything else than `x.y.0`.
-- Every measurement of nest-vs-leyyo-mono runs before an npm publish, and only then, each alone
+- Every measurement of vs-nest-mono runs before an npm publish, and only then, each alone
   on a quiet machine. `release` publishes only after a full `measure` that passed, with no commit
   in a released repository since it started.
 - No rollback: when a step fails, what was published stays published. Run the command again; it
@@ -69,12 +69,12 @@ The first step that fails stops it.
 Before each measurement it waits until the 1-minute load average is below 4 (`--max-load`). The
 quick runs do not wait. A
 failed measurement does not stop the others, but the run does not pass. Each measurement writes
-its results into its topic of nest-vs-leyyo-mono (`workspaces/<topic>/results/`) as when it runs
+its results into its topic of vs-nest-mono (`workspaces/<topic>/results/`) as when it runs
 alone; its output goes to `runs/<stamp>/<name>.log` here, and `runs/<stamp>/summary.json` holds
 the times, the load before and after, the exit codes and the HEAD of every released repository.
 The numbers are not written into the READMEs of the topics: that is done after the run, from the
 results files. The list is in `commands/measurements.cjs`; a new timing command of
-nest-vs-leyyo-mono is added there.
+vs-nest-mono is added there.
 
 The first-minute containers need Docker (`node:24.22.1`, one vCPU, 512 MB and 1024 MB).
 
