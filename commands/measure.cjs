@@ -20,7 +20,7 @@
  * repository at the start (the release checks that nothing was committed since).
  * Exit code 1 when a measurement failed.
  *
- * A quick run removes the results files it wrote.
+ * A quick run leaves the results as they were: what it wrote is removed or put back.
  *
  * Its numbers are not written into the READMEs: that is a person's (or a session's) work after
  * the run, from the results files.
@@ -69,23 +69,32 @@ function runOne(m, args, cwd, logFile) {
   });
 }
 
-/** The untracked results files of vs-nest-mono (`workspaces/<topic>/results/...`). */
-function untrackedResults(nestVs) {
-  return run('git', ['status', '--porcelain', '--untracked-files=all', 'workspaces'], nestVs)
-    .out.split('\n')
-    .filter((line) => line.startsWith('?? '))
-    .map((line) => line.slice(3))
-    .filter((file) => /^workspaces\/[^/]+\/results\//.test(file));
+/** Every results file of vs-nest-mono (`workspaces/<topic>/results/...`) with its content. */
+function resultsOf(nestVs) {
+  const found = new Map();
+  const workspaces = path.join(nestVs, 'workspaces');
+  for (const topic of fs.readdirSync(workspaces)) {
+    const dir = path.join(workspaces, topic, 'results');
+    if (!fs.existsSync(dir)) continue;
+    for (const e of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+      if (!e.isFile()) continue;
+      const file = path.join(e.parentPath, e.name);
+      found.set(file, fs.readFileSync(file));
+    }
+  }
+  return found;
 }
 
 /**
- * Removes the results files a quick run wrote, those untracked now that were not before it: their
- * numbers mean nothing (some quick runs write the name of a real run, `sse-<date>.json`), and a
- * changed vs-nest-mono stops `check`.
+ * Undoes what a quick run wrote into the results: its new files are removed, and a real run of the
+ * same day it wrote over (`watch-loop-<date>.json`) comes back, committed or not. Their numbers
+ * mean nothing, and a changed vs-nest-mono stops `check`.
  */
-function removeQuickResults(nestVs, before) {
-  for (const file of untrackedResults(nestVs).filter((f) => !before.includes(f))) {
-    fs.rmSync(path.join(nestVs, file));
+function undoQuickResults(nestVs, before) {
+  for (const [file, content] of resultsOf(nestVs)) {
+    const old = before.get(file);
+    if (old === undefined) fs.rmSync(file);
+    else if (!old.equals(content)) fs.writeFileSync(file, old);
   }
 }
 
@@ -117,14 +126,14 @@ async function measure({ only, quick = false, maxLoad = 4 } = {}) {
     if (!quick) await waitForQuiet(maxLoad);
     const entry = { name: m.name, startedAt: new Date().toISOString(), loadBefore: load() };
     console.log(`[${index + 1}/${list.length}] ${time()} ${m.name} (about ${quick ? 'a few' : m.minutes} minutes)`);
-    const before = quick ? untrackedResults(nestVs) : [];
+    const before = quick ? resultsOf(nestVs) : [];
     entry.code = await runOne(m, quick ? m.quick : m.args, nestVs, path.join(dir, `${m.name}.log`));
     entry.endedAt = new Date().toISOString();
     entry.loadAfter = load();
     entry.minutes = Math.round((Date.parse(entry.endedAt) - Date.parse(entry.startedAt)) / 600) / 100;
     console.log(`  ${entry.code === 0 ? 'done' : `FAILED (exit ${entry.code}), see ${m.name}.log`} in ${entry.minutes} min`);
     summary.measurements.push(entry);
-    if (quick) removeQuickResults(nestVs, before);
+    if (quick) undoQuickResults(nestVs, before);
     save();
   }
   summary.endedAt = new Date().toISOString();

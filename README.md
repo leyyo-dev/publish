@@ -45,7 +45,7 @@ The repositories are the folders `*-mono` next to this one (`../`), or under `LE
 | Command | What it does | Publishes |
 | --- | --- | --- |
 | `npm run check` | every released repository is clean, has an upstream, nothing to push or pull; Docker answers | no |
-| `npm run measure` | every measurement, one after another (about 13 hours) | no |
+| `npm run measure` | every measurement, one after another (about 11 hours) | no |
 | `npm run measure -- --list` | the measurements and their minutes | no |
 | `npm run measure -- --quick` | the quick runs, to see that the commands work; their results files are removed | no |
 | `npm run measure -- --only sse,soak` | some measurements | no |
