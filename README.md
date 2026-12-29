@@ -14,6 +14,8 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+_Commands that check repositories, run comparisons, and publish npm releases._
+
 🟩 leyyo 🟩 release 🟩 npm
 
 🟦 javascript
