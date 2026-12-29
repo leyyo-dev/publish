@@ -43,7 +43,7 @@ function measurements(nestVs) {
     node('first-minute', 'first-minute/commands/measure.cjs', 90),
     container('512m'),
     container('1024m'),
-    node('watch-loop', 'watch-loop/commands/measure.cjs', 25),
+    node('watch-loop', 'watch-loop/commands/measure.cjs', 46),
     node('soak', 'soak/commands/measure.cjs', 185),
   ];
 }

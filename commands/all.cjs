@@ -11,12 +11,15 @@
  * 2. The release plan (`release --dry-run`): npm login, and every version to publish is x.y.0 or
  *    raised by `--level minor`. This runs before the measurements, so a run of many hours does not
  *    end in a refusal.
- * 3. `measure`: every measurement, each alone on a quiet machine (about 13 hours).
- * 4. When all of them passed: `release` (raise, commit, push, `leyyo publish --registry npm`).
+ * 3. `measure`: every measurement, each alone on a quiet machine (about 12 hours).
+ * 4. `compare`: the new version against the results of the previous release; a slower one stops here
+ *    unless `--slower-because "..."` gives the reason.
+ * 5. When all of them passed: `release` (raise, commit, push, `leyyo publish --registry npm`).
  * The first step that fails stops it; nothing is published unless every measurement passed.
  */
 
 const { check } = require('./check.cjs');
+const { compare } = require('./compare.cjs');
 const { measure } = require('./measure.cjs');
 const { release } = require('./release.cjs');
 
@@ -27,22 +30,28 @@ function argValue(name, fallback) {
 
 async function main() {
   const level = argValue('--level', undefined);
-  console.log('all: 1/4 check');
+  console.log('all: 1/5 check');
   const { problems } = check();
   if (problems.length > 0) {
     for (const p of problems) console.log(`  ${p}`);
     return 1;
   }
-  console.log('all: 2/4 release plan');
+  console.log('all: 2/5 release plan');
   if ((await release({ level, dryRun: true, needsMeasure: false })) !== 0) return 1;
-  console.log('all: 3/4 measure');
+  console.log('all: 3/5 measure');
   const summary = await measure({ maxLoad: Number(argValue('--max-load', '4')) });
   if (!summary.isPassed) {
     console.log(`all: a measurement failed, nothing published (${summary.measurements.filter((e) => e.code !== 0).map((e) => e.name).join(', ')})`);
     return 1;
   }
-  console.log('all: 4/4 release');
-  return release({ level });
+  const slowerBecause = argValue('--slower-because', undefined);
+  console.log('all: 4/5 compare');
+  if (!compare().isPassed && slowerBecause === undefined) {
+    console.log('all: nothing published; look at the rows above, or go on with npm run release -- --slower-because "..."');
+    return 1;
+  }
+  console.log('all: 5/5 release');
+  return release({ level, slowerBecause });
 }
 
 main().then(

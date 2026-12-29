@@ -13,11 +13,15 @@
  *
  * Before each measurement it waits until the 1-minute load average is below `--max-load`; the
  * quick runs do not wait (their numbers mean nothing).
+ * `machine.cjs`, a load of plain Node.js, runs for about a minute before and after each measurement
+ * (not in a quick run). When the machine got slower than it was in this run by more than 15 % in any
+ * kind of work, the measurement is run once more after a quiet wait.
  * A measurement that fails does not stop the others. Each writes its results into its topic of
  * vs-nest-mono (`workspaces/<topic>/results/`), as when it runs alone; its output goes to
  * `runs/<stamp>/<name>.log` here, and `runs/<stamp>/summary.json` tells, for each, the start and
  * end time, the load average before and after, the exit code, and the HEAD of every released
- * repository at the start (the release checks that nothing was committed since).
+ * repository at the start (the release checks that nothing was committed since). It keeps the Leyyo
+ * rows of the results too (`rows.cjs`) and the figures of the machine, for `compare`.
  * Exit code 1 when a measurement failed.
  *
  * A quick run leaves the results as they were: what it wrote is removed or put back.
@@ -32,6 +36,11 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { ROOT, NEST_VS, PROJECT, run, releaseRepos, headOf, stamp } = require('./repos.cjs');
 const { measurements } = require('./measurements.cjs');
+const { machine, NODE } = require('./machine.cjs');
+const { rowsOf, jsonOfLog } = require('./rows.cjs');
+
+/** How much slower than the best of this run the machine may get before a measurement is repeated. */
+const MACHINE_DRIFT = 1.15;
 
 function argValue(name, fallback) {
   const i = process.argv.indexOf(name);
@@ -98,6 +107,27 @@ function undoQuickResults(nestVs, before) {
   }
 }
 
+/** The kinds of work the machine did slower than the best figure of this run; adds the figures to it. */
+function driftOf(figures, taken) {
+  const slow = [];
+  for (const [kind, ms] of Object.entries(taken)) {
+    const all = (figures[kind] ??= []);
+    all.push(ms);
+    const best = Math.min(...all);
+    if (ms > best * MACHINE_DRIFT) slow.push(`${kind} ${ms} ms, best ${best} ms`);
+  }
+  return slow;
+}
+
+/** The Leyyo rows of what a measurement wrote: its new or changed results files, else its log. */
+function rowsWritten(m, before, nestVs, logFile) {
+  const written = [...resultsOf(nestVs)].filter(([file, content]) => file.endsWith('.json') && before.get(file)?.equals(content) !== true);
+  const rows = written.flatMap(([, content]) => rowsOf(m.name, JSON.parse(content.toString('utf8'))));
+  if (rows.length > 0) return rows;
+  const json = jsonOfLog(fs.readFileSync(logFile, 'utf8'));
+  return json === undefined ? [] : rowsOf(m.name, json);
+}
+
 /** Runs the measurements; resolves to the summary. */
 async function measure({ only, quick = false, maxLoad = 4 } = {}) {
   const nestVs = path.join(ROOT, NEST_VS);
@@ -109,31 +139,59 @@ async function measure({ only, quick = false, maxLoad = 4 } = {}) {
     list = list.filter((m) => names.includes(m.name));
   }
   if (quick) list = list.filter((m) => m.quick !== null);
+  if (!quick && process.versions.node !== NODE) {
+    throw new Error(`the machine is measured with Node.js ${NODE} only, this is ${process.versions.node}`);
+  }
   const dir = path.join(PROJECT, 'runs', `${stamp()}${quick ? '-quick' : ''}`);
   fs.mkdirSync(dir, { recursive: true });
   const summary = {
     startedAt: new Date().toISOString(),
     quick,
+    isFull: !quick && only === undefined,
     maxLoad,
+    versions: Object.fromEntries(releaseRepos().flatMap((r) => r.packages.map((p) => [p.name, p.version]))),
     heads: Object.fromEntries(releaseRepos().map((r) => [r.name, headOf(r.dir)])),
     nestVsHead: headOf(nestVs),
+    machine: undefined,
     measurements: [],
+    rows: [],
+  };
+  const figures = {};
+  const checkMachine = async () => {
+    const { figures: taken, ...about } = await machine();
+    summary.machine = { ...about, figures };
+    return driftOf(figures, taken);
   };
   const save = () => fs.writeFileSync(path.join(dir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
   save();
   console.log(`measure: ${list.length} measurement(s), output in ${path.relative(PROJECT, dir)}/`);
   for (const [index, m] of list.entries()) {
-    if (!quick) await waitForQuiet(maxLoad);
-    const entry = { name: m.name, startedAt: new Date().toISOString(), loadBefore: load() };
-    console.log(`[${index + 1}/${list.length}] ${time()} ${m.name} (about ${quick ? 'a few' : m.minutes} minutes)`);
-    const before = quick ? resultsOf(nestVs) : [];
-    entry.code = await runOne(m, quick ? m.quick : m.args, nestVs, path.join(dir, `${m.name}.log`));
-    entry.endedAt = new Date().toISOString();
-    entry.loadAfter = load();
-    entry.minutes = Math.round((Date.parse(entry.endedAt) - Date.parse(entry.startedAt)) / 600) / 100;
-    console.log(`  ${entry.code === 0 ? 'done' : `FAILED (exit ${entry.code}), see ${m.name}.log`} in ${entry.minutes} min`);
+    const logFile = path.join(dir, `${m.name}.log`);
+    let entry;
+    let rows = [];
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      if (!quick) await waitForQuiet(maxLoad);
+      const slowBefore = quick ? [] : await checkMachine();
+      entry = { name: m.name, startedAt: new Date().toISOString(), loadBefore: load() };
+      console.log(`[${index + 1}/${list.length}] ${time()} ${m.name} (about ${quick ? 'a few' : m.minutes} minutes)`);
+      const before = resultsOf(nestVs);
+      entry.code = await runOne(m, quick ? m.quick : m.args, nestVs, logFile);
+      entry.endedAt = new Date().toISOString();
+      entry.loadAfter = load();
+      entry.minutes = Math.round((Date.parse(entry.endedAt) - Date.parse(entry.startedAt)) / 600) / 100;
+      console.log(`  ${entry.code === 0 ? 'done' : `FAILED (exit ${entry.code}), see ${m.name}.log`} in ${entry.minutes} min`);
+      if (quick) {
+        undoQuickResults(nestVs, before);
+        break;
+      }
+      rows = entry.code === 0 ? rowsWritten(m, before, nestVs, logFile) : [];
+      const slow = [...slowBefore, ...(await checkMachine())];
+      if (slow.length > 0) entry.machineSlow = slow;
+      if (entry.code !== 0 || slow.length === 0) break;
+      console.log(`  the machine got slower (${slow.join('; ')})${attempt === 1 ? '; once more' : ', again; kept as it is'}`);
+    }
     summary.measurements.push(entry);
-    if (quick) undoQuickResults(nestVs, before);
+    summary.rows.push(...rows);
     save();
   }
   summary.endedAt = new Date().toISOString();

@@ -7,12 +7,17 @@
  *   node commands/release.cjs --dry-run             what would be raised and published; nothing changes
  *   node commands/release.cjs                       publish (every version npm lacks must be x.y.0)
  *   node commands/release.cjs --level minor         raise the others to their next minor first
+ *   node commands/release.cjs --slower-because "…"   publish though `compare` found it slower
  *
  * Before anything it checks:
  * - every released repository is clean, has an upstream and nothing to push or pull;
  * - npm knows who you are (`npm login`);
  * - the latest run of `measure` (not a quick one) passed, and no released repository has a commit
  *   since it started (leyyo rule `npm.2`: the measurements cover what is published).
+ * - `compare`: no row of that run is slower than in the previous release, or the reason is given
+ *   (`--slower-because`), which is kept with the results.
+ * When everything is published, the results of the run are kept in `releases/<stamp>.json`, for the
+ * next release to be compared with; that file is to be committed.
  * A version npm lacks must be a major or minor release, `x.y.0` (leyyo rule `npm.1.1`); a build
  * number (`2.0.319`) never reaches npm. With `--level minor` such a package is raised to its next
  * minor (`leyyo bump minor -w <package>`), committed with `leyyo commit` and pushed, in its
@@ -26,6 +31,9 @@
  */
 
 const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { RELEASES, compare, keptOf } = require('./compare.cjs');
 const { NPM, npmArgs, run, releaseRepos, headOf, gitProblems, isReleaseVersion, latestSummary } = require('./repos.cjs');
 
 function argValue(name, fallback) {
@@ -83,8 +91,8 @@ function readiness({ needsMeasure = true } = {}) {
   }
   if (needsMeasure) {
     const summary = latestSummary();
-    if (summary === undefined || summary.quick) {
-      problems.push('measure: no full run yet (node commands/measure.cjs)');
+    if (summary === undefined || summary.quick || summary.isFull !== true) {
+      problems.push('measure: the last run is not a full one (node commands/measure.cjs)');
     } else if (!summary.isPassed) {
       problems.push(`measure: the run of ${summary.startedAt} did not pass (${summary.file})`);
     } else {
@@ -118,7 +126,7 @@ function publishAll(steps, level) {
 }
 
 /** The whole release; resolves to the exit code. */
-async function release({ level, dryRun = false, needsMeasure = true } = {}) {
+async function release({ level, dryRun = false, needsMeasure = true, slowerBecause } = {}) {
   if (level !== undefined && level !== 'minor') {
     console.error(`release: --level ${level} is not raised here; raise a major by hand (leyyo bump major) and widen the ranges of the other repositories`);
     return 1;
@@ -143,19 +151,38 @@ async function release({ level, dryRun = false, needsMeasure = true } = {}) {
     console.log('release: ready (dry run, nothing changed)');
     return 0;
   }
+  if (!compare().isPassed) {
+    if ((slowerBecause ?? '').trim() === '') {
+      console.log('release: stopped, slower than the previous release (or not comparable); fix it, or give the reason: --slower-because "..."');
+      return 1;
+    }
+    console.log(`release: goes on: ${slowerBecause}`);
+  }
   const { done, failed } = publishAll(steps, level);
   console.log(`\nrelease: published ${done.length} of ${steps.length} repositories${done.length > 0 ? `: ${done.join(', ')}` : ''}`);
   if (failed !== undefined) {
     console.log(`release: stopped at ${failed}; what is published stays (no rollback). Fix it and run the command again: it skips what npm has.`);
     return 1;
   }
+  keepResults(slowerBecause);
   return 0;
+}
+
+/** Keeps the results of the measured run as those the next release is compared with. */
+function keepResults(slowerBecause) {
+  const summary = latestSummary();
+  if (summary === undefined) return;
+  const file = path.join(RELEASES, `${path.basename(path.dirname(summary.file))}.json`);
+  fs.mkdirSync(RELEASES, { recursive: true });
+  const kept = keptOf(slowerBecause === undefined ? summary : { ...summary, slowerBecause });
+  fs.writeFileSync(file, `${JSON.stringify(kept, null, 1)}\n`);
+  console.log(`release: results kept in releases/${path.basename(file)}; commit it, the next release is compared with it`);
 }
 
 module.exports = { release, plan, readiness };
 
 if (require.main === module) {
-  release({ level: argValue('--level', undefined), dryRun: process.argv.includes('--dry-run') }).then(
+  release({ level: argValue('--level', undefined), dryRun: process.argv.includes('--dry-run'), slowerBecause: argValue('--slower-because', undefined) }).then(
     (code) => process.exit(code),
     (e) => {
       console.error(`release: ${e.message}`);
